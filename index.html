@@ -396,6 +396,7 @@ body[data-tema="dark"] .ac-grupo::after{background:#24343c}
   border:1px solid var(--linha);border-radius:7px;background:var(--branco);color:var(--texto)}
 .ac-quem span{display:block;font-size:10.5px;color:var(--suave);margin-top:3px;word-break:break-all}
 .ac-prov{color:var(--chama);font-weight:700}
+.ac-quem input.ac-email{font-size:.78rem;font-weight:400;padding:5px 8px;margin-top:4px}
 .linha-ac.inativo{opacity:.6}
 .linha-ac.inativo .ac-quem input{text-decoration:line-through}
 .ac-inat{color:var(--vermelhao);font-weight:700}
@@ -710,7 +711,7 @@ body[data-tema="dark"] .barra .onde{color:#8ea6b0}
     <span class="dica-prot" id="protDica">Digite o número que aparece no comprovante do pedido.</span>
   </div>
 
-  <p class="rodape">Assembleia de Deus no Rio Grande do Norte · São Gonçalo do Amarante<br><span style="opacity:.55">Portal v39 · 15.09.2026</span></p>
+  <p class="rodape">Assembleia de Deus no Rio Grande do Norte · São Gonçalo do Amarante<br><span style="opacity:.55">Portal v40 · 10.12.2026</span></p>
 </div>
 
 
@@ -1448,7 +1449,9 @@ async function abrirAcessos(){
       '<div class="ac-quem">' +
         '<input class="ac-nome" type="text" value="' + (p.nome || '').replace(/"/g, '&quot;') +
         '" placeholder="Nome completo">' +
-        '<span>' + (p.email || '') +
+        '<input class="ac-email" type="email" spellcheck="false" autocomplete="off" value="' +
+        (p.email || '').replace(/"/g, '&quot;') + '" placeholder="E-mail de acesso" title="E-mail de acesso">' +
+        '<span>' +
         (p.senha_provisoria ? ' <b class="ac-prov">senha provisória</b>' : '') +
         (p.ativo === false ? ' <b class="ac-inat">acesso desativado</b>' : '') + '</span></div>' +
       '<select class="ac-papel">' + opcoesPapel(p.papel) + '</select>' +
@@ -1534,8 +1537,30 @@ async function abrirAcessos(){
           return;
         }
       }
+      const emailNovo = li.querySelector('.ac-email').value.trim().toLowerCase();
+      const emailMudou = emailNovo !== String(p.email || '').trim().toLowerCase();
+      if(emailMudou && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailNovo)){
+        stt.className = 'ac-status ruim';
+        stt.textContent = 'Informe um e-mail válido.';
+        return;
+      }
+      if(emailMudou && !confirm('Trocar o e-mail de acesso de ' + (p.nome || p.email) + '?\n\n' +
+         'De: ' + (p.email || '-') + '\nPara: ' + emailNovo + '\n\n' +
+         'A pessoa passa a entrar com o e-mail novo. A senha continua a mesma.')) return;
       const bt = ev.currentTarget;
       bt.disabled = true; bt.textContent = '...';
+      if(emailMudou){
+        const re = await sb.rpc('alterar_email', { p_user: p.user_id, p_email: emailNovo });
+        if(re.error){
+          bt.disabled = false; bt.textContent = 'Salvar';
+          stt.className = 'ac-status ruim';
+          stt.textContent = /alterar_email/.test(re.error.message)
+            ? 'A troca de e-mail ainda não foi ativada no banco (arquivo 02-alterar-email.sql).'
+            : 'E-mail não alterado: ' + re.error.message;
+          return;
+        }
+        p.email = emailNovo;
+      }
       const u = await sb.from('perfis')
         .update({ nome: nome, papel: papel, setor: setor,
                   congregacao: congregacao, departamento: departamento })
@@ -1552,7 +1577,7 @@ async function abrirAcessos(){
         return;
       }
       stt.className = 'ac-status bom';
-      stt.textContent = 'Acesso atualizado.';
+      stt.textContent = emailMudou ? 'Acesso e e-mail atualizados.' : 'Acesso atualizado.';
       if(usuario && p.user_id === usuario.id){ await carregarPerfil(); pintarBarra(); }
     };
     return li;
